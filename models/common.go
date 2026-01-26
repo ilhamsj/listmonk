@@ -41,6 +41,16 @@ type regTplFunc struct {
 }
 
 var regTplFuncs = []regTplFunc{
+	// Transform plain <a href="url"> to TrackLink. [^"{}]+ skips template vars ({{ }}).
+	{
+		regExp:  regexp.MustCompile(`<a\s+href="([^"{}]+)"`),
+		replace: `<a href="{{ TrackLink "$1" . }}"`,
+	},
+	// Same for single-quoted href='url'.
+	{
+		regExp:  regexp.MustCompile(`<a\s+href='([^'{}]+)'`),
+		replace: `<a href='{{ TrackLink "$1" . }}'`,
+	},
 	// Regular expression for matching {{ TrackLink "http://link.com" }} in the template
 	// and substituting it with {{ TrackLink "http://link.com" . }} (the dot context)
 	// before compilation. This is to make linking easier for users.

@@ -89,7 +89,7 @@ build-email-builder: $(FRONTEND_EMAIL_BUILDER_DIST_FINAL)
 
 # Run the JS frontend server in dev mode.
 .PHONY: run-frontend
-run-frontend: $(FRONTEND_EMAIL_BUILDER_DIST_FINAL)
+run-frontend: $(FRONTEND_YARN_MODULES) $(FRONTEND_EMAIL_BUILDER_DIST_FINAL)
 	export VUE_APP_VERSION="${VERSION}" && cd frontend && $(YARN) dev
 
 # Run Go tests.
@@ -133,6 +133,7 @@ dev-docker: build-dev-docker ## Build and spawns docker containers for the entir
 # Run the backend in docker-dev mode. The frontend assets in dev mode are loaded from disk from frontend/dist.
 .PHONY: run-backend-docker
 run-backend-docker:
+	mkdir -p frontend/dist
 	CGO_ENABLED=0 go run -ldflags="-s -w -X 'main.buildString=${BUILDSTR}' -X 'main.versionString=${VERSION}' -X 'main.frontendDir=frontend/dist'" cmd/*.go --config=dev/config.toml
 
 # Tear down the complete local development docker suite.
@@ -142,7 +143,9 @@ rm-dev-docker: build ## Delete the docker containers including DB volumes.
 	docker compose down -v ; \
 
 # Setup the db for local dev docker suite.
+# Remove listmonk before make dist so we always build a Linux binary in the container;
+# otherwise a host-built binary (e.g. macOS) on the mount can be reused and cause "Exec format error".
 .PHONY: init-dev-docker
-init-dev-docker: build-dev-docker ## Delete the docker containers including DB volumes.
+init-dev-docker: build-dev-docker ## Setup DB by running --install inside the backend container.
 	cd dev; \
-	docker compose run --rm backend sh -c "make dist && ./listmonk --install --idempotent --yes --config dev/config.toml"
+	docker compose run --rm backend sh -c "rm -f listmonk && make dist && ./listmonk --install --idempotent --yes --config dev/config.toml"
