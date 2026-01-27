@@ -60,6 +60,9 @@ type Campaign struct {
 	ArchiveTemplateID null.Int        `db:"archive_template_id" json:"archive_template_id"`
 	ArchiveMeta       json.RawMessage `db:"archive_meta" json:"archive_meta"`
 
+	// Optional SQL WHERE on subscribers (dynamic segment). Evaluated at send time.
+	SubscriberFilter null.String `db:"subscriber_filter" json:"subscriber_filter,omitempty"`
+
 	// TemplateBody is joined in from templates by the next-campaigns query.
 	TemplateBody        string             `db:"template_body" json:"-"`
 	ArchiveTemplateBody string             `db:"archive_template_body" json:"-"`

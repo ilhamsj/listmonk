@@ -39,6 +39,8 @@ type Store interface {
 	GetAttachment(mediaID int) (models.Attachment, error)
 	UpdateCampaignStatus(campID int, status string) error
 	UpdateCampaignCounts(campID int, toSend int, sent int, lastSubID int) error
+	// CorrectCampaignToSendCount updates to_send for a campaign with a subscriber filter (dynamic segment).
+	CorrectCampaignToSendCount(c *models.Campaign) error
 	CreateLink(url string) (string, error)
 	BlocklistSubscriber(id int64) error
 	DeleteSubscriber(id int64) error
@@ -414,6 +416,11 @@ func (m *Manager) scanCampaigns(tick time.Duration) {
 		}
 
 		for _, c := range campaigns {
+			// Correct to_send for campaigns with a subscriber filter (dynamic segment).
+			if err := m.store.CorrectCampaignToSendCount(c); err != nil {
+				m.log.Printf("error correcting to_send for campaign (%s): %v", c.Name, err)
+				continue
+			}
 			// Create a new pipe that'll handle this campaign's states.
 			p, err := m.newPipe(c)
 			if err != nil {

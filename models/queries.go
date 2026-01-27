@@ -3,6 +3,7 @@ package models
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 
 	"github.com/jmoiron/sqlx"
@@ -81,6 +82,9 @@ type Queries struct {
 	NextCampaigns            *sqlx.Stmt `query:"next-campaigns"`
 	GetRunningCampaign       *sqlx.Stmt `query:"get-running-campaign"`
 	NextCampaignSubscribers  *sqlx.Stmt `query:"next-campaign-subscribers"`
+	NextCampaignSubscribersTpl string     `query:"next-campaign-subscribers-tpl"`
+	CountCampaignSubscribersTpl string   `query:"count-campaign-subscribers-tpl"`
+	UpdateCampaignToSend     *sqlx.Stmt `query:"update-campaign-to-send"`
 	GetOneCampaignSubscriber *sqlx.Stmt `query:"get-one-campaign-subscriber"`
 	UpdateCampaign           *sqlx.Stmt `query:"update-campaign"`
 	UpdateCampaignStatus     *sqlx.Stmt `query:"update-campaign-status"`
@@ -134,6 +138,28 @@ type Queries struct {
 	DeleteRole            *sqlx.Stmt `query:"delete-role"`
 	UpsertListPermissions *sqlx.Stmt `query:"upsert-list-permissions"`
 	DeleteListPermission  *sqlx.Stmt `query:"delete-list-permission"`
+}
+
+// ValidateCampaignSubscriberFilter validates a campaign subscriber filter expression
+// by running it in a read-only transaction. The filter must be a valid SQL WHERE-like
+// expression referencing only subscribers (and optionally subscriber_lists). Rejects
+// expressions containing semicolons to avoid multi-statement injection.
+func (q *Queries) ValidateCampaignSubscriberFilter(filter string, db *sqlx.DB) error {
+	filter = strings.TrimSpace(filter)
+	if filter == "" {
+		return nil
+	}
+	if strings.Contains(filter, ";") {
+		return errors.New("filter must not contain semicolons")
+	}
+	tx, err := db.BeginTxx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	stmt := "SELECT 1 FROM subscribers WHERE (" + filter + ") LIMIT 0"
+	_, err = tx.Exec(stmt)
+	return err
 }
 
 // compileSubscriberQueryTpl takes an arbitrary WHERE expressions

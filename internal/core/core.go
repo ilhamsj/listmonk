@@ -207,3 +207,9 @@ func sanitizeSQLExp(q string) string {
 func strHasLen(str string, min, max int) bool {
 	return len(str) >= min && len(str) <= max
 }
+
+// ValidateCampaignSubscriberFilter validates a campaign subscriber filter (dynamic segment)
+// expression by running it in a read-only transaction. Returns an error if invalid.
+func (c *Core) ValidateCampaignSubscriberFilter(filter string) error {
+	return c.q.ValidateCampaignSubscriberFilter(filter, c.db)
+}

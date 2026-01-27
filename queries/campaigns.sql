@@ -25,7 +25,7 @@ WITH tpl AS (
 camp AS (
     INSERT INTO campaigns (uuid, type, name, subject, from_email, body, altbody,
         content_type, send_at, headers, attribs, tags, messenger, template_id, to_send,
-        max_subscriber_id, archive, archive_slug, archive_template_id, archive_meta, body_source)
+        max_subscriber_id, archive, archive_slug, archive_template_id, archive_meta, body_source, subscriber_filter)
         SELECT $1, $2, $3, $4, $5,
             -- body
             COALESCE(NULLIF($6, ''), (SELECT body FROM tpl), ''),
@@ -40,7 +40,8 @@ camp AS (
             $18,
             $19,
             -- body_source
-            COALESCE($21, (SELECT body_source FROM tpl))
+            COALESCE($21, (SELECT body_source FROM tpl)),
+            NULLIF(TRIM($22), '')
         RETURNING id
 ),
 med AS (
@@ -283,8 +284,9 @@ SELECT COUNT(%s) AS "count", url
 
 -- name: get-running-campaign
 -- Returns the metadata for a running campaign that is required by next-campaign-subscribers to retrieve
--- a batch of campaign subscribers for processing.
-SELECT campaigns.id AS campaign_id, campaigns.type as campaign_type, last_subscriber_id, max_subscriber_id, lists.id AS list_id
+-- a batch of campaign subscribers for processing. subscriber_filter is used when non-empty for dynamic segment.
+SELECT campaigns.id AS campaign_id, campaigns.type AS campaign_type, last_subscriber_id, max_subscriber_id, lists.id AS list_id,
+    campaigns.subscriber_filter
     FROM campaigns
     LEFT JOIN campaign_lists ON (campaign_lists.campaign_id = campaigns.id)
     LEFT JOIN lists ON (lists.id = campaign_lists.list_id)
@@ -346,6 +348,74 @@ u AS (
 )
 SELECT * FROM subs;
 
+-- name: next-campaign-subscribers-tpl
+-- raw: true
+-- Same as next-campaign-subscribers but with a placeholder %filter% (default TRUE) for dynamic segment.
+-- The filter is applied in the inner subscriber selection. Params: $1 campaign_id, $2 type, $3 last_subscriber_id, $4 max_subscriber_id, $5 list_ids, $6 limit.
+WITH campLists AS (
+    SELECT lists.id AS list_id, optin FROM lists
+    LEFT JOIN campaign_lists ON campaign_lists.list_id = lists.id
+    WHERE campaign_lists.campaign_id = $1
+),
+subs AS (
+    SELECT subscribers.*
+    FROM (
+        SELECT DISTINCT subscribers.id
+        FROM subscriber_lists sl
+        JOIN campLists ON sl.list_id = campLists.list_id
+        JOIN subscribers ON subscribers.id = sl.subscriber_id
+        WHERE
+            sl.list_id = ANY($5::INT[])
+            AND subscribers.id > $3
+            AND subscribers.id <= $4
+            AND subscribers.status != 'blocklisted'
+            AND (
+                ($2 = 'optin' AND sl.status = 'unconfirmed' AND campLists.optin = 'double')
+                OR (
+                    $2 != 'optin' AND (
+                        (campLists.optin = 'double' AND sl.status = 'confirmed') OR
+                        (campLists.optin != 'double' AND sl.status != 'unsubscribed')
+                    )
+                )
+            )
+            AND (%filter%)
+        ORDER BY subscribers.id LIMIT $6
+    ) subIDs JOIN subscribers ON (subscribers.id = subIDs.id) ORDER BY subscribers.id
+),
+u AS (
+    UPDATE campaigns
+    SET last_subscriber_id = (SELECT MAX(id) FROM subs), updated_at = NOW()
+    WHERE (SELECT COUNT(id) FROM subs) > 0 AND id=$1
+)
+SELECT * FROM subs;
+
+-- name: count-campaign-subscribers-tpl
+-- raw: true
+-- Count of subscribers that would be sent to for a campaign when a subscriber filter is applied.
+-- Params: $1 campaign_id, $2 type. Use %filter% placeholder (TRUE when no filter).
+WITH campLists AS (
+    SELECT lists.id AS list_id, lists.optin FROM lists
+    INNER JOIN campaign_lists ON campaign_lists.list_id = lists.id
+    WHERE campaign_lists.campaign_id = $1
+)
+SELECT COUNT(DISTINCT sl.subscriber_id)::INT AS to_send
+FROM subscriber_lists sl
+JOIN campLists ON sl.list_id = campLists.list_id
+JOIN subscribers ON subscribers.id = sl.subscriber_id AND subscribers.status != 'blocklisted'
+WHERE (
+    ($2 = 'optin' AND sl.status = 'unconfirmed' AND campLists.optin = 'double')
+    OR (
+        $2 != 'optin' AND (
+            (campLists.optin = 'double' AND sl.status = 'confirmed') OR
+            (campLists.optin != 'double' AND sl.status != 'unsubscribed')
+        )
+    )
+)
+AND (%filter%);
+
+-- name: update-campaign-to-send
+UPDATE campaigns SET to_send = $2, updated_at = NOW() WHERE id = $1;
+
 -- name: delete-campaign-views
 DELETE FROM campaign_views WHERE created_at < $1;
 
@@ -387,6 +457,7 @@ WITH camp AS (
         archive_template_id=(CASE WHEN $7::content_type = 'visual' THEN NULL ELSE $17::INT END),
         archive_meta=$18,
         body_source=$20,
+        subscriber_filter=(CASE WHEN NULLIF(TRIM($21), '') IS NOT NULL THEN $21::TEXT ELSE NULL END),
         updated_at=NOW()
     WHERE id = $1 RETURNING id
 ),

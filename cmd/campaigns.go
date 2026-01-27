@@ -724,6 +724,13 @@ func (a *App) validateCampaignFields(c campReq) (campReq, error) {
 		c.ArchiveSlug.Valid = false
 	}
 
+	// Validate optional subscriber filter (dynamic segment) if set.
+	if c.SubscriberFilter.Valid && strings.TrimSpace(c.SubscriberFilter.String) != "" {
+		if err := a.core.ValidateCampaignSubscriberFilter(c.SubscriberFilter.String); err != nil {
+			return c, fmt.Errorf("%s: %w", a.i18n.T("campaigns.fieldInvalidSubscriberFilter"), err)
+		}
+	}
+
 	return c, nil
 }
 

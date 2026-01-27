@@ -20,6 +20,7 @@ todos:
   - id: integrate-ui
     content: Integrate filter builder into campaign form UI
     status: pending
+isProject: false
 ---
 
 # Visual query builder for campaign filters
@@ -45,11 +46,7 @@ Build a visual query builder interface that allows non-technical users to create
 A visual interface with:
 
 - **Condition Groups**: AND/OR logic between groups
-- **Individual Conditions**: Each condition has:
-                                - **Field selector**: Dropdown of available fields (email, name, status, attributes)
-                                - **Operator**: Dropdown (equals, contains, greater than, less than, etc.)
-                                - **Value input**: Text, number, date picker, or dropdown based on field type
-                                - **Remove button**: Delete condition
+- **Individual Conditions**: Each condition has: - **Field selector**: Dropdown of available fields (email, name, status, attributes) - **Operator**: Dropdown (equals, contains, greater than, less than, etc.) - **Value input**: Text, number, date picker, or dropdown based on field type - **Remove button**: Delete condition
 
 **2. Field Types and Operators**
 
@@ -240,17 +237,9 @@ Users can:
 
 ### Security Considerations
 
-- **SQL Injection Prevention**: 
-                                - Never allow direct SQL input in visual mode
-                                - Sanitize all user inputs
-                                - Use parameterized queries
-                                - Whitelist allowed fields and operators
+- **SQL Injection Prevention**: - Never allow direct SQL input in visual mode - Sanitize all user inputs - Use parameterized queries - Whitelist allowed fields and operators
 
-- **Query Validation**:
-                                - Validate field names against schema
-                                - Limit query complexity (max conditions)
-                                - Test queries before execution
-                                - Set query timeout limits
+- **Query Validation**: - Validate field names against schema - Limit query complexity (max conditions) - Test queries before execution - Set query timeout limits
 
 ## Files to Create/Modify
 
